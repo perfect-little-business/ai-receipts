@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """ai-receipts: scan one week of Claude Code (and optional Codex) sessions.
 
-Reads only files already on this computer. Writes three files to --out:
+Reads only files already on this computer: Claude Code transcripts (~/.claude/projects),
+Cowork sessions from the Claude desktop app (unless --no-cowork), and Codex with --codex. Writes three files to --out:
   sessions.json  one record per session that had activity in the window
   digest.md      a readable per-session digest for Claude to build the inventory from
   stats.json     the headline counts (sessions, your messages, your hours, commits, PRs)
@@ -63,15 +64,38 @@ def text_of(content):
     return ""
 
 
-def scan_claude(start, end):
+def cowork_roots():
+    """Where the Claude desktop app keeps Cowork sessions. Each Cowork session gets its own
+    .claude folder there, in the same transcript format as Claude Code, so the same reader works."""
+    bases = [os.path.join(HOME, "Library", "Application Support", "Claude"),   # macOS
+             os.path.join(os.environ.get("APPDATA", ""), "Claude"),             # Windows
+             os.path.join(HOME, ".config", "Claude")]                            # Linux
+    pats = [os.path.join(b, "local-agent-mode-sessions", "**", ".claude", "projects", "*", "*.jsonl")
+            for b in bases if os.path.isdir(b)]
+    return pats
+
+
+def transcript_files(include_cowork=True):
+    """Every Claude Code transcript, plus Cowork's, each tagged with where it came from."""
+    files = [(f, "claude-code") for f in glob.glob(os.path.join(HOME, ".claude", "projects", "*", "*.jsonl"))]
+    if include_cowork:
+        seen = {os.path.realpath(f) for f, _ in files}
+        for pat in cowork_roots():
+            for f in glob.glob(pat, recursive=True):
+                if os.path.realpath(f) not in seen:
+                    files.append((f, "cowork"))
+    return files
+
+
+def scan_claude(start, end, include_cowork=True):
     out = []
-    for f in glob.glob(os.path.join(HOME, ".claude", "projects", "*", "*.jsonl")):
+    for f, source in transcript_files(include_cowork):
         try:
             if os.path.getmtime(f) < start.timestamp() or os.path.getsize(f) < 1500:
                 continue
         except OSError:
             continue
-        s = {"source": "claude-code", "file": f, "id": os.path.basename(f)[:8], "cwd": None,
+        s = {"source": source, "file": f, "id": os.path.basename(f)[:8], "cwd": None,
              "title": None, "scheduled": None, "first": None, "last": None, "you": [],
              "your_times": [], "tool_calls": 0, "files_changed": set(), "commits": [],
              "closing_notes": [], "last_reply": ""}
@@ -223,6 +247,7 @@ def main():
     ap.add_argument("--days", type=int, default=7)
     ap.add_argument("--week-start", choices=["monday", "sunday"])
     ap.add_argument("--codex", action="store_true")
+    ap.add_argument("--no-cowork", action="store_true", help="skip Cowork sessions from the Claude desktop app")
     ap.add_argument("--extra-repo", action="append", default=[])
     ap.add_argument("--exclude", action="append", default=[], help="skip sessions whose folder contains this text")
     args = ap.parse_args()
@@ -230,7 +255,7 @@ def main():
     EXCLUDE.extend(args.exclude)
     os.makedirs(args.out, exist_ok=True)
 
-    sessions = scan_claude(start, end) + (scan_codex(start, end) if args.codex else [])
+    sessions = scan_claude(start, end, not args.no_cowork) + (scan_codex(start, end) if args.codex else [])
     live = [s for s in sessions if not s["scheduled"] and (s["you_count"] or s["tool_calls"])]
     sched = [s for s in sessions if s["scheduled"]]
     sched_working = [s for s in sched if s["tool_calls"] > 4]
@@ -252,6 +277,7 @@ def main():
         "automated_runs_that_did_work": len(sched_working),
         "automated_by_job": dict(Counter(s["scheduled"] for s in sched).most_common()),
         "tool_actions": sum(s["tool_calls"] for s in sessions),
+        "sessions_by_source": dict(Counter(s["source"] for s in sessions)),
         "commits_total": sum(v["commits"] for v in commits.values()),
         "commits_by_repo": commits,
         "by_folder": dict(Counter((s.get("cwd") or "?").replace(HOME, "~") for s in live).most_common()),
@@ -284,6 +310,9 @@ def main():
         for s in sorted(sched_working, key=lambda x: x["first"]):
             note = (s["closing_notes"][-1] if s["closing_notes"] else s["last_reply"])[:300].replace("\n", " ")
             o.write(f"- {s['first'][:16]} · {s['scheduled']} · {s['tool_calls']} actions · {note}\n")
+    if len(sessions) <= 1:
+        print("WARNING: found one session or fewer in this window. If this is running inside Cowork, "
+              "it can only see its own history: run /ai-receipts from Claude Code instead.", file=sys.stderr)
     print(json.dumps({k: stats[k] for k in ("window", "sessions_you_worked_in", "your_messages", "your_hours_estimate",
                                             "automated_runs", "automated_runs_that_did_work", "tool_actions", "commits_total")}, default=str))
 

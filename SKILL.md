@@ -28,8 +28,16 @@ compares with week 1.
 
 ## Step 0. Settings (first run only)
 
+**Where it runs.** Run it from Claude Code (the terminal app, or the Code tab in the Claude
+desktop app), from any folder: it reads the history for every folder at once, not just the one
+you're in. It also counts the user's Cowork sessions from the Claude desktop app. Do not run it
+inside Cowork itself: a Cowork session can only see its own history, so the week comes back
+nearly empty. If the scan finds one session or fewer, stop and say this instead of drafting.
+
 Look for `config.md` in this skill's `private/` folder. If it is missing, this is the first run:
 ask these in ONE message, then write `private/config.md` from `references/config-template.md`.
+Unless the user names another place, the weekly folders go in `~/ai-receipts/` (say so in the
+same message).
 
 1. Your name, and your business in one line (who you serve, what you do).
 2. Your timezone, and which day your week starts (default: Monday).
@@ -49,7 +57,8 @@ appear even in disguise.
 python3 {skill}/scripts/scan_week.py --out "{output_dir}/{week}" --week-start monday [--codex] [--exclude FOLDER] [--extra-repo PATH]
 ```
 
-Use the week start, Codex flag, excludes and extra repos from config. For a one-off look back
+Use the week start, Codex flag, excludes and extra repos from config. Cowork sessions are
+included by default; `--no-cowork` leaves them out. For a one-off look back
 from today, use `--days 7` with no `--week-start`. The script reads only local files and prints
 the headline counts. If config names agent logs (a bot's daily notes, a worklog), read the
 files dated inside the window too: they are the record of work the agents did without you.

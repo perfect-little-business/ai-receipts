@@ -15,8 +15,13 @@ every week in 2027 and post the results on LinkedIn.
 
 ## Install
 
-You need [Claude Code](https://claude.com/claude-code). Python 3 is used for the counting, and
-Google Chrome or Chromium for rendering the card.
+You need [Claude Code](https://claude.com/claude-code), in the terminal or the Code tab of the
+Claude desktop app. Python 3 is used for the counting, and Google Chrome or Chromium for rendering
+the card.
+
+Run it from any folder: it reads your history for every folder at once. It also counts your
+Cowork sessions from the Claude desktop app, but run it from Claude Code, not inside Cowork. A
+Cowork session can only see its own history, so the week would come back nearly empty.
 
 The easy way: open Claude Code, paste this page's link, and say "install this skill".
 
@@ -33,7 +38,8 @@ Then start a new Claude Code session and type `/ai-receipts`.
 It asks five setup questions in one message: your name and business, your timezone and week
 start, where your voice lives (a few posts you've written), any offers you'd like mentioned now
 and then, and anything else to count (Codex, another agent's logs, extra repos). Your answers are
-saved in `private/config.md` inside the skill folder. Every week after that is one command.
+saved in `private/config.md` inside the skill folder, and each week's files go in
+`~/ai-receipts/` unless you name another place. Every week after that is one command.
 
 ## What you get each week
 
